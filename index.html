@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>醫學術語完整學習卡 (100題)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', 'Noto Sans TC', sans-serif; background-color: #FFFFFF; color: #1F1F1F; overflow-x: hidden; touch-action: manipulation; }
+        .card-container { perspective: 1000px; width: 100%; max-width: 450px; height: 320px; position: relative; }
+        .card-inner {
+            position: relative; width: 100%; height: 100%; text-align: center;
+            transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+            transform-style: preserve-3d; cursor: pointer;
+        }
+        .card-inner.is-flipped { transform: rotateY(180deg); }
+        .card-face {
+            position: absolute; width: 100%; height: 100%; backface-visibility: hidden;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 2rem; border-radius: 1.5rem; border: 1px solid #E5E7EB;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.04);
+        }
+        .card-front { background-color: #F9FAFB; }
+        .card-back { background-color: #F0F7FF; transform: rotateY(180deg); color: #1A56DB; }
+        
+        .feedback-overlay {
+            position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+            font-size: 8rem; font-weight: bold; z-index: 50; pointer-events: none;
+            opacity: 0; transform: scale(0.5);
+        }
+        .animate-feedback { animation: feedbackPop 0.5s ease-out forwards; }
+        @keyframes feedbackPop {
+            0% { opacity: 0; transform: scale(0.4); }
+            30% { opacity: 0.9; transform: scale(1.1); }
+            100% { opacity: 0; transform: scale(1.3); }
+        }
+
+        .badge {
+            position: absolute; top: 1rem; right: 1rem; width: 28px; height: 28px;
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            font-size: 12px; font-weight: bold; opacity: 0; transition: all 0.3s;
+        }
+        .badge.show { opacity: 1; }
+        .badge-correct { background-color: #DCFCE7; color: #16A34A; }
+        .badge-wrong { background-color: #FEE2E2; color: #DC2626; }
+        .badge-skipped { background-color: #F3F4F6; color: #6B7280; }
+
+        .btn-circle {
+            width: 64px; height: 64px; border-radius: 50%; display: flex;
+            align-items: center; justify-content: center; transition: all 0.2s;
+            border: 1px solid #E5E7EB; background: white;
+        }
+        .btn-circle:active { transform: scale(0.9); background: #F3F4F6; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between py-10 px-6">
+
+    <div class="w-full max-w-[450px] space-y-4">
+        <div class="flex justify-between items-end">
+            <div>
+                <span id="current-mode" class="text-[10px] font-black text-blue-500 uppercase tracking-widest block mb-1">精進模式</span>
+                <span class="text-2xl font-bold tracking-tighter" id="counter">1 / --</span>
+            </div>
+            <div class="flex gap-1.5">
+                <div class="text-center px-2">
+                    <p class="text-[12px] font-bold text-gray-400 uppercase">學會</p>
+                    <p id="learned-stat" class="font-bold text-green-600">0</p>
+                </div>
+                <div class="text-center px-2 border-l">
+                    <p class="text-[12px] font-bold text-gray-400 uppercase">不熟</p>
+                    <p id="wrong-stat" class="font-bold text-red-600">0</p>
+                </div>
+                <div class="text-center px-2 border-l">
+                    <p class="text-[12px] font-bold text-gray-400 uppercase">跳過</p>
+                    <p id="skip-stat" class="font-bold text-gray-500">0</p>
+                </div>
+            </div>
+        </div>
+        <div class="h-1.5 w-full bg-gray-100 rounded-full overflow-hidden">
+            <div id="progress-fill" class="h-full bg-black transition-all duration-500" style="width: 0%"></div>
+        </div>
+    </div>
+
+    <div class="card-container">
+        <div id="feedback" class="feedback-overlay"></div>
+        <div id="card" class="card-inner">
+            <div class="card-face card-front">
+                <div id="badge-front" class="badge"></div>
+                <span class="text-[12px] font-black text-gray-300 uppercase tracking-widest mb-6">Question</span>
+                <p id="question" class="text-xl font-medium leading-snug text-gray-800 px-4"></p>
+            </div>
+            <div class="card-face card-back">
+                <span class="text-[12px] font-black text-blue-300 uppercase tracking-widest mb-6">Answer</span>
+                <p id="answer" class="text-xl font-bold px-4"></p>
+            </div>
+        </div>
+    </div>
+
+    <div class="w-full max-w-[450px] flex flex-col items-center gap-8">
+        <div class="flex items-center gap-6">
+            <button id="mark-wrong" class="btn-circle shadow-sm">
+                <svg class="w-8 h-8 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+            
+            <button id="mark-skip" class="flex flex-col items-center group">
+                <div class="w-12 h-12 rounded-full border border-gray-200 flex items-center justify-center bg-gray-50 group-active:scale-95 transition-all">
+                    <svg class="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"></path></svg>
+                </div>
+                <span class="text-[12px] font-black text-gray-400 mt-2 tracking-tighter">SKIP</span>
+            </button>
+
+            <button id="mark-correct" class="btn-circle shadow-sm">
+                <svg class="w-8 h-8 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
+            </button>
+        </div>
+        
+        <div class="flex gap-4 items-center text-[12px] font-black text-gray-300 uppercase tracking-widest">
+            <button id="prev" class="hover:text-black">PREV</button>
+            <button id="shuffle" class="hover:text-blue-600 border-x px-4">SHUFFLE</button>
+            <button id="restart" class="hover:text-red-500 border-r pr-4">RESET</button>
+            <button id="next" class="hover:text-black">NEXT</button>
+        </div>
+    </div>
+
+    <script>
+        const allData = [
+            ["醫學術語（Medical terminology）主要起源於哪兩種語言？ [cite: 1]", "希臘語（Greek）與拉丁語（Latin）。 [cite: 1]"],
+            ["在醫學術語的組成中，最基本的單元（Fundamental unit）被稱為 _____。 [cite: 1]", "字根（Root） [cite: 1]"],
+            ["置於字根之後用以修改其意義的短字組部分稱為 _____。 [cite: 1]", "字尾（Suffix） [cite: 1]"],
+            ["置於字根之前用以修改其意義的短字組部分稱為 _____。 [cite: 1]", "字首（Prefix） [cite: 1]"],
+            ["醫學術語中，通常用來表示所涉及的「身體部位」的組成形式是 _____。 [cite: 1]", "結合型（Combining form） [cite: 1]"],
+            ["術語 Neur/o/logy 中的結合型（Combining form）為何？ [cite: 1]", "Neur/o [cite: 1]"],
+            ["病理字尾：-algia 的意義為何？ [cite: 1]", "疼痛（Pain）。 [cite: 1]"],
+            ["病理字尾：-itis 的意義為何？ [cite: 1]", "發炎（Inflammation）。 [cite: 1]"],
+            ["病理字尾：-megaly 的意義為何？ [cite: 1]", "變大或肥大（Enlargement）。 [cite: 1]"],
+            ["病理字尾：-malacia 的意義為何？ [cite: 1]", "軟化（Softening）。 [cite: 1]"],
+            ["病理字尾：-sclerosis 的意義為何？ [cite: 1]", "硬化（Hardening）。 [cite: 1]"],
+            ["病理字尾：-necrosis 的意義為何？ [cite: 1]", "組織壞死或潰爛（Death of tissue/Ulceration）。 [cite: 1]"],
+            ["病理字尾：-stenosis 的意義為何？ [cite: 1]", "異常狹窄（Abnormal narrowing）。 [cite: 1]"],
+            ["處置字尾：-centesis 的定義為何？ [cite: 1]", "穿刺以抽取液體的程序（A procedure to remove fluid）。 [cite: 1]"],
+            ["處置字尾：-graphy 的定義為何？ [cite: 1]", "製作影像或記錄的過程（The process of producing a picture or record）。 [cite: 1]"],
+            ["處置字尾：-gram 的定義為何？ [cite: 1]", "製作出來的影像或記錄結果（A picture or record）。 [cite: 1]"],
+            ["處置字尾：-plasty 的定義為何？ [cite: 1]", "外科修補或整形（Surgical repair）。 [cite: 1]"],
+            ["術語 Tracheostenosis 的定義為何？ [cite: 1]", "氣管壁狹窄（Narrowing of tracheal wall）。 [cite: 1]"],
+            ["術語 Thoracentesis 的定義為何？ [cite: 1]", "胸腔穿刺抽取積液（Surgical puncture of thoracic to remove fluid）。 [cite: 1]"],
+            ["術語 Angiography 與 Angiogram 的區別為何？ [cite: 1]", "前者是放射檢查的「過程」，後者是產出的「影片或記錄」。 [cite: 1]"],
+            ["術語 Myoplasty 的定義為何？ [cite: 1]", "肌肉的外科修補（Surgical repair of a muscle）。 [cite: 1]"],
+            ["方位術語：Medial 的定義為何？ [cite: 1]", "位於靠近身體中線的位置（Situated nearest the midline）。 [cite: 1]"],
+            ["方位術語：Lateral 的定義為何？ [cite: 1]", "位於遠離中線、靠近側面的位置。 [cite: 1]"],
+            ["方位術語：Posterior 的意義與哪一個詞相同？ [cite: 1]", "Dorsal（背側）。 [cite: 1]"],
+            ["方位術語：Anterior 的意義與哪一個詞相同？ [cite: 1]", "Ventral（腹側）。 [cite: 1]"],
+            ["方位術語：形容位於結構起始點附近的詞彙是 _____。 [cite: 1]", "Proximal（近端） [cite: 1]"],
+            ["方位術語：形容遠離結構起始點或遠端位置的詞彙是 _____。 [cite: 1]", "Distal（遠端） [cite: 1]"],
+            ["方位術語：Superior（上側）在臨床上又可稱為 _____。 [cite: 1]", "Cephalic（頭側） [cite: 1]"],
+            ["方位術語：Inferior（下側）在臨床上又可稱為 _____。 [cite: 1]", "Caudal（尾側） [cite: 1]"],
+            ["身體平面：將身體分為前（Anterior）後（Posterior）兩部分的平面是 _____。 [cite: 1]", "額狀面（Frontal plane / Coronal plane） [cite: 1]"],
+            ["身體平面：將身體分為相等左、右兩半的垂直平面是 _____。 [cite: 1]", "正中矢狀面（Midsagittal plane） [cite: 1]"],
+            ["身體平面：將身體分為上、下兩部分的平面是 _____。 [cite: 1]", "橫切面（Transverse plane / Horizontal plane） [cite: 1]"],
+            ["結合型：nas/o 的中文意義為何？ [cite: 1]", "鼻（Nose）。 [cite: 1]"],
+            ["結合型：pharyng/o 的中文意義為何？ [cite: 1]", "咽（Pharynx/Throat）。 [cite: 1]"],
+            ["結合型：laryng/o 的中文意義為何？ [cite: 1]", "喉（Larynx/Voice box）。 [cite: 1]"],
+            ["結合型：trache/o 的中文意義為何？ [cite: 1]", "氣管（Trachea/Windpipe）。 [cite: 1]"],
+            ["結合型：bronch/o 與 bronchi/o 的中文意義皆為何？ [cite: 1]", "支氣管（Bronchi）。 [cite: 1]"],
+            ["結合型：alveol/o 的中文意義為何？ [cite: 1]", "肺泡（Alveoli）。 [cite: 1]"],
+            ["表示「肺」的結合型除了 pulmon/o 之外，還有哪兩個？ [cite: 1]", "pneum/o 與 pneumon/o。 [cite: 1]"],
+            ["呼吸系統：哪一個結構負責在吞嚥時關閉氣管？ [cite: 1]", "會厭（Epiglottis）。 [cite: 1]"],
+            ["呼吸系統：負責在肺部毛細血管間進行氣體交換的微小氣囊稱為 _____。 [cite: 1]", "肺泡（Alveoli） [cite: 1]"],
+            ["術語：Allergic rhinitis 的定義為何？ [cite: 1, 2]", "因過敏導致的鼻部發炎（過敏性鼻炎）。 [cite: 2]"],
+            ["術語：Rhinorrhea 的中文名稱與特徵為何？ [cite: 1]", "流鼻涕；特徵為水樣黏液流出。 [cite: 1]"],
+            ["術語：Laryngospasm 的定義為何？ [cite: 1]", "喉部突然發生的不自主收縮（喉痙攣）。 [cite: 1]"],
+            ["術語：Dysphonia 的臨床表現為何？ [cite: 1]", "發聲困難或說話困難。 [cite: 1]"],
+            ["術語：Bronchiectasis 的定義為何？ [cite: 1]", "支氣管的永久性擴張（支氣管擴張症）。 [cite: 1]"],
+            ["術語：Atelectasis 的定義為何？ [cite: 1]", "肺部塌陷（肺塌陷）。 [cite: 1]"],
+            ["術語：Pleural effusion 的定義為何？ [cite: 1]", "胸膜腔內液體過度蓄積（肋膜積液）。 [cite: 1]"],
+            ["術語：Empyema 的定義為何？ [cite: 1]", "身體腔隙內膿液的堆積（膿胸）。 [cite: 1]"],
+            ["術語：Hemothorax 的定義為何？ [cite: 1]", "胸膜腔內血液的堆積（血胸）。 [cite: 1]"],
+            ["術語：Pneumothorax 的定義為何？ [cite: 1]", "胸膜腔內空氣的堆積（氣胸）。 [cite: 1]"],
+            ["術語：Pulmonary edema 的定義為何？ [cite: 1]", "肺組織內液體的堆積（肺水腫）。 [cite: 1]"],
+            ["術語：Pulmonary embolism 的定義為何？ [cite: 1]", "肺動脈的突然阻塞（肺栓塞）。 [cite: 1]"],
+            ["術語：Pneumonia 的病理特徵為何？ [cite: 1]", "肺部肺泡處的發炎（肺炎）。 [cite: 1]"],
+            ["術語：Pneumoconiosis 的病因為何？ [cite: 1]", "因吸入粉塵導致肺組織纖維化（肺塵病）。 [cite: 1]"],
+            ["術語：Asbestosis 的病因為何？ [cite: 1]", "肺部吸入石棉微粒所引起。 [cite: 1]"],
+            ["術語：Silicosis 的病因為何？ [cite: 1]", "肺部吸入二氧化矽粉塵所引起（矽肺症）。 [cite: 1]"],
+            ["術述：Dyspnea 的定義為何？ [cite: 1]", "呼吸急促或呼吸困難。 [cite: 1]"],
+            ["術語：Hemoptysis 的定義為何？ [cite: 1]", "咳血（The expectoration of blood）。 [cite: 1]"],
+            ["術語：Hypoxia 的定義為何？ [cite: 1]", "身體組織氧氣含量不足（缺氧）。 [cite: 1]"],
+            ["結合型：somn/o 代表的生理狀態為何？ [cite: 1]", "睡眠（Sleep）。 [cite: 1]"],
+            ["結合型：spir/o 的含義為何？ [cite: 1]", "呼吸（Breathing/To breathe）。 [cite: 1]"],
+            ["術語：Internal respiration 是指哪裡的氣體交換？ [cite: 1]", "體內細胞間的氣體交換（內呼吸）。 [cite: 1]"],
+            ["處置術語：在氣管切開並插入呼吸管以建立造口的程序稱為 _____。 [cite: 1]", "氣管切開術（Tracheostomy） [cite: 1]"],
+            ["處置術語：為獲取阻塞呼吸道下方的緊急途徑而進行的程序稱為 _____。 [cite: 1]", "氣管切開術（Tracheotomy） [cite: 1]"],
+            ["結合型：card/o 與 cardi/o 代表什麼器官？ [cite: 1]", "心臟（Heart）。 [cite: 1]"],
+            ["結合型：angi/o 與 vas/o 的共同意義為何？ [cite: 1]", "血管（Blood vessels）。 [cite: 1]"],
+            ["結合型：phleb/o 與 ven/o 的共同意義為何？ [cite: 1]", "靜脈（Veins）。 [cite: 1]"],
+            ["結合型：hem/o 與 hemat/o 的意義為何？ [cite: 1]", "血液（Blood）。 [cite: 1]"],
+            ["術語：Myocardial infarction 的病理機制為何？ [cite: 1]", "冠狀動脈阻塞導致心肌壞死（心肌梗塞）。 [cite: 1]"],
+            ["血壓術語：動脈壁承受的最高壓力稱為 _____。 [cite: 1]", "收縮壓（Systolic pressure） [cite: 1]"],
+            ["血壓術語：動脈壁承受的最低壓力稱為 _____。 [cite: 1]", "舒張壓（Diastolic pressure） [cite: 1]"],
+            ["血球：Erythrocyte 的中文名稱為何？ [cite: 1]", "紅血球。 [cite: 1]"],
+            ["血球：Leukocytes 的中文名稱為何？ [cite: 1]", "白血球。 [cite: 1]"],
+            ["血球：Thrombocyte 的常用別名為何？ [cite: 1]", "血小板（Platelet）。 [cite: 1]"],
+            ["術語：Arrhythmia 的定義為何？ [cite: 1]", "正常心跳節律喪失（心律不整）。 [cite: 1]"],
+            ["術語：Fibrillation 的定義為何？ [cite: 1]", "快速且不受控制的心跳（心室/心房顫動）。 [cite: 1]"],
+            ["術語：Angiostenosis 的定義為何？ [cite: 1]", "血管的異常狹窄。 [cite: 1]"],
+            ["術語：Hemangioma 的定義為何？ [cite: 1]", "由新形成的血管組成的良性腫瘤（血管瘤）。 [cite: 1]"],
+            ["術語：Aneurysm 的定義為何？ [cite: 1]", "動脈壁局部的弱點或氣球狀擴大（動脈瘤）。 [cite: 1]"],
+            ["術語：Phlebitis 的定義為何？ [cite: 1]", "靜脈的發炎（靜脈炎）。 [cite: 1]"],
+            ["病理術語：形容胃部疼痛的正確術語是 _____。 [cite: 1]", "Gastralgia [cite: 1]"],
+            ["病理術語：形容喉部發炎的正確術語是 _____。 [cite: 1]", "Laryngitis [cite: 1]"],
+            ["病理術語：形容腎臟異常病態的術語是 _____。 [cite: 1]", "Nephrosis [cite: 1]"],
+            ["處置術語：氣管腔（Lumen）的異常狹窄稱為 _____。 [cite: 1]", "Tracheostenosis [cite: 1]"],
+            ["處置術語：喉部切除手術的正確術語是 _____。 [cite: 1]", "Laryngectomy [cite: 1]"],
+            ["病理術語：形容咽部與喉部同時發炎的術語是 _____。 [cite: 1]", "Pharyngolaryngitis [cite: 1]"],
+            ["專門研究喉部的專家稱為 _____。 [cite: 1]", "Laryngologist [cite: 1]"],
+            ["術語：Laryngorrhagia 的臨床特徵為何？ [cite: 1]", "喉部出血。 [cite: 1]"],
+            ["病理術語：會厭處的發炎稱為 _____。 [cite: 1]", "Epiglottitis [cite: 1]"],
+            ["術語：Pharyngorrhea 的臨床特徵為何？ [cite: 1]", "咽部的異常分泌物或流液。 [cite: 1]"],
+            ["處置術語：支氣管缺陷的外科修補稱為 _____。 [cite: 1]", "Bronchoplasty [cite: 1]"],
+            ["術語：Pneumonitis 的中文意義為何？ [cite: 1]", "肺部發炎。 [cite: 1]"],
+            ["字尾 -oma 的定義為何？ [cite: 1]", "腫瘤（Tumor）。 [cite: 1]"],
+            ["字尾 -rrhexis 的定義為何？ [cite: 1]", "破裂（Rupture）。 [cite: 1]"],
+            ["字尾 -rrhaphy 的定義為何？ [cite: 1]", "外科縫合（Surgical suturing）。 [cite: 1]"],
+            ["結合型：my/o 的中文意義為何？ [cite: 1]", "肌肉（Muscle）。 [cite: 1]"],
+            ["結合型：nephr/o 的中文意義為何？ [cite: 1]", "腎臟（Kidney）。 [cite: 1]"],
+            ["結合型：sinus/o 的中文意義為何？ [cite: 1]", "竇（Sinus）。 [cite: 1]"],
+            ["字尾 -pnea 結合「呼吸困難」字首後形成的術語為何？ [cite: 1]", "Dyspnea [cite: 1]"]
+        ];
+
+        let index = 0;
+        let stats = {}; 
+        let currentQueue = allData.map((d, i) => ({ q: d[0], a: d[1], origIdx: i }));
+
+        const card = document.getElementById('card');
+        const feedback = document.getElementById('feedback');
+        const badgeFront = document.getElementById('badge-front');
+
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function updateDisplay() {
+            card.classList.remove('is-flipped');
+            setTimeout(() => {
+                const item = currentQueue[index];
+                document.getElementById('question').textContent = item.q;
+                document.getElementById('answer').textContent = item.a;
+                document.getElementById('counter').textContent = `${index + 1} / ${currentQueue.length}`;
+                document.getElementById('progress-fill').style.width = `${((index + 1) / currentQueue.length) * 100}%`;
+                
+                const vals = Object.values(stats);
+                document.getElementById('learned-stat').textContent = vals.filter(v => v === 'learned').length;
+                document.getElementById('wrong-stat').textContent = vals.filter(v => v === 'wrong').length;
+                document.getElementById('skip-stat').textContent = vals.filter(v => v === 'skipped').length;
+
+                const status = stats[item.origIdx];
+                badgeFront.className = 'badge';
+                if (status === 'learned') {
+                    badgeFront.classList.add('badge-correct', 'show');
+                    badgeFront.innerHTML = 'O';
+                } else if (status === 'wrong') {
+                    badgeFront.classList.add('badge-wrong', 'show');
+                    badgeFront.innerHTML = 'X';
+                } else if (status === 'skipped') {
+                    badgeFront.classList.add('badge-skipped', 'show');
+                    badgeFront.innerHTML = '→';
+                }
+            }, 150);
+        }
+
+        function triggerFeedback(type) {
+            let symbol = '';
+            let colorClass = '';
+            
+            if (type === 'learned') { symbol = 'O'; colorClass = 'text-green-500'; }
+            else if (type === 'wrong') { symbol = 'X'; colorClass = 'text-red-500'; }
+            else { symbol = '→'; colorClass = 'text-gray-400'; }
+
+            feedback.textContent = symbol;
+            feedback.className = `feedback-overlay animate-feedback ${colorClass}`;
+            
+            feedback.addEventListener('animationend', () => {
+                feedback.className = 'feedback-overlay';
+            }, { once: true });
+        }
+
+        function mark(type) {
+            const item = currentQueue[index];
+            stats[item.origIdx] = type;
+            triggerFeedback(type);
+            
+            setTimeout(() => {
+                if (index < currentQueue.length - 1) {
+                    index++;
+                    updateDisplay();
+                } else {
+                    finishSession();
+                }
+            }, 450);
+        }
+
+        function finishSession() {
+            const wrongIdxs = currentQueue.filter(d => stats[d.origIdx] === 'wrong').map(d => d.origIdx);
+            const skipIdxs = currentQueue.filter(d => stats[d.origIdx] === 'skipped').map(d => d.origIdx);
+            const needReview = [...new Set([...wrongIdxs, ...skipIdxs])];
+
+            if (needReview.length > 0) {
+                if (confirm(`本輪結束！\n不熟：${wrongIdxs.length} 題\n跳過：${skipIdxs.length} 題\n\n是否對這些題目進行複習？`)) {
+                    currentQueue = needReview.map(i => ({ q: allData[i][0], a: allData[i][1], origIdx: i }));
+                    index = 0;
+                    document.getElementById('current-mode').textContent = "複習模式";
+                    document.getElementById('current-mode').classList.replace('text-blue-500', 'text-red-500');
+                    updateDisplay();
+                    return;
+                }
+            } else {
+                alert("恭喜！全數通過測試！");
+            }
+            resetAll();
+        }
+
+        function resetAll() {
+            stats = {}; index = 0;
+            currentQueue = allData.map((d, i) => ({ q: d[0], a: d[1], origIdx: i }));
+            document.getElementById('current-mode').textContent = "精進模式";
+            document.getElementById('current-mode').classList.remove('text-red-500', 'text-purple-600');
+            document.getElementById('current-mode').classList.add('text-blue-500');
+            updateDisplay();
+        }
+
+        document.getElementById('shuffle').onclick = () => {
+            if (confirm("要打亂題目順序並重新開始嗎？")) {
+                stats = {}; 
+                index = 0;
+                currentQueue = shuffleArray(allData.map((d, i) => ({ q: d[0], a: d[1], origIdx: i })));
+                const modeTag = document.getElementById('current-mode');
+                modeTag.textContent = "隨機模式";
+                modeTag.className = "text-[10px] font-black text-purple-600 uppercase tracking-widest block mb-1";
+                updateDisplay();
+            }
+        };
+
+        card.onclick = () => card.classList.toggle('is-flipped');
+        document.getElementById('mark-correct').onclick = () => mark('learned');
+        document.getElementById('mark-wrong').onclick = () => mark('wrong');
+        document.getElementById('mark-skip').onclick = () => mark('skipped');
+        document.getElementById('next').onclick = () => { if (index < currentQueue.length - 1) { index++; updateDisplay(); } };
+        document.getElementById('prev').onclick = () => { if (index > 0) { index--; updateDisplay(); } };
+        document.getElementById('restart').onclick = () => { if(confirm("確定要重置所有進度嗎？")) resetAll(); };
+
+        updateDisplay();
+    </script>
+</body>
+</html>
